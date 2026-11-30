@@ -164,6 +164,14 @@ En cada notebook, elegir el kernel **PLN agenda (.venv)** y ejecutar en este ord
 
 La primera ejecución de `2A` tarda unos 45 minutos en un Mac M2 de 8 GB. La primera de `2B` y `2C` depende también del LLM; con sus respuestas ya guardadas, tardan unos 3 y 2 minutos. `3` tarda menos de un minuto. Las respuestas del LLM se guardan en `cache_llm/` (no está en git) y se reutilizan en las siguientes.
 
+`4` tarda unos 20 segundos y no usa el LLM. Para conversar con el asistente, poner `INTERACTIVO = True` en su celda.
+
+Para pasar las pruebas (incluidos los 14 casos de la demo):
+
+```bash
+python -m unittest discover tests
+```
+
 Para evaluar unas predicciones desde la terminal:
 
 ```bash
@@ -191,6 +199,7 @@ python evaluar.py mi_validacion.jsonl pred_validacion.jsonl
 | `normalizacion.py` | Valores de fecha, hora, asignatura y prioridad (`python normalizacion.py` ejecuta sus pruebas) |
 | `llm.py` | Carga única del LLM local y caché de respuestas |
 | `datos/` | Frases propias y errores anotados de E4 (`errores_e4.csv`) |
+| `tests/` | Pruebas de regresión y del asistente |
 | `modelos/` | Modelos entrenados y embeddings cacheados |
 | `resultados/` | `resultados_*.json` y figuras para la memoria |
 | `memoria/` | Fuente de la memoria |
