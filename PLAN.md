@@ -188,7 +188,7 @@ Exportar `ranking_agenda(texto, agenda)` a `tarea_c.py`.
 
 **Hecho cuando:** `resultados_B.json` y `resultados_C.json` completos, y `tarea_b.py` / `tarea_c.py` funcionan aislados.
 
-**Memoria:** §3.2 y §3.3 (B1–B4, C1–C6 y la normalización), tablas B y C en §4 (con detección del trozo vs. normalización por separado).
+**Memoria:** §3.2 y §3.3 (B1–B4, C1–C6 y la normalización), tablas B y C en §4 (con detección del trozo vs. normalización por separado). ✅
 
 ---
 

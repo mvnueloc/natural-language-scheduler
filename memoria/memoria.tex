@@ -167,10 +167,30 @@ Todos los enfoques están en \cod{tarea\_a.py}, y los entrenables son \textit{pi
 \paragraph{Elección para \cod{tarea\_a.py}.} Se exporta A3 (\S\ref{sec:tabla}): A8 \textit{few-shot} y las reglas fallan una frase menos de 77 (7 frente a 8), pero A3 es decenas de miles de veces más rápido que el LLM en nuestra medición, ocupa 379\,KB frente a 2,9\,GB, es determinista y no interpreta como instrucciones el texto del mensaje. La elección definitiva, con un posible híbrido, se revisará en la fase 5.
 
 \subsection{Tarea B · Extracción}
-\pendiente{Fase 4: normalización (\cod{normalizacion.py}), B1 reglas, B2 spaCy + reglas, B3 BETO + MLP/RF (BIO), B4 LLM con JSON.}
+El código está en \cod{tarea\_b.py}. Reglas, hiperparámetros, \textit{prompt} y ejemplos se deciden con \cod{mi\_train}. Como los trozos y sus valores son dos problemas distintos, se miden por separado: F1 de \textbf{detección} (tipo y trozo) y acierto de \textbf{normalización} sobre los trozos bien detectados.
+
+\paragraph{Normalización (\cod{normalizacion.py}).} La comparten B1--B3 y el asistente. \cod{norm\_fecha} va de lo más específico (intervalos, «el jueves de la semana que viene») a lo más general («el 20»); un día de la semana es el próximo \textit{posterior} a hoy y, con número, manda el número («martes 17»). \cod{norm\_hora} admite cifras, letras, «menos cuarto» y «17h»; manda la franja explícita y, si no hay, de 1 a 7 es por la tarde y de 8 a 12 por la mañana salvo que la \textbf{frase} sea nocturna (cena, fiesta, concierto). Pasa 88 pruebas unitarias. Con los trozos de oro acierta 303/303 en \cod{mi\_train}, donde se escribió, y \textbf{62/62 en validación}.
+
+\paragraph{B1 · Reglas.} Expresiones regulares y listas sobre el texto en minúsculas y sin tildes \textit{conservando la longitud}, de modo que las posiciones valen para el original. Cada carácter se asigna a una sola entidad y el orden resuelve los solapes (PRIORIDAD, FECHA, HORA, ASIGNATURA, LUGAR, PERSONA). «Mañana» no es FECHA si es la franja («x la mñn»). PERSONA usa parentescos y nombres frecuentes en España (lista general, no sacada del corpus); LUGAR, sustantivos de lugar con número o nombre propio, los lugares de la agenda y «en el/la X» con excepciones («cita en el oculista»).
+
+\paragraph{B2 · spaCy + reglas.} PER $\rightarrow$ PERSONA y LOC $\rightarrow$ LUGAR de \cod{es\_core\_news\_md}, y B1 para el resto. La variante B2b usa spaCy solo para PERSONA, completada con los parentescos, y LUGAR por reglas.
+
+\paragraph{B3 · BETO + MLP/RF.} \cod{bert-base-spanish-wwm-cased} \textbf{sin ajustar}: un vector de 768 dimensiones por subpalabra y un clasificador de 13 etiquetas BIO alineadas con \cod{offset\_mapping}; al reconstruir manda la primera subpalabra de cada palabra y el valor lo da \cod{normalizacion.py}. La validación cruzada por frases en \cod{mi\_train} elige la media de las cuatro últimas capas y un MLP de 256 unidades con $\alpha=1$ ($0{,}913\pm0{,}022$; la última capa, $0{,}894$). El mejor RF (300 árboles) se queda en $0{,}684$.
+
+\paragraph{B4 · LLM con JSON.} Qwen2.5-1.5B (\cod{llm.py}) con la fecha de hoy, un calendario de dos semanas y las convenciones en el \textit{prompt}. Se valida la salida (JSON, tipos, trozos que no están en la frase, valores vacíos) y se cuentan los fallos. Con 30 frases de \cod{mi\_train} que no son ejemplo se eligen 8 ejemplos (F1 0,758; sin ejemplos 0,230; con 16, 0,674). La variante «+ norm» reutiliza las mismas respuestas, pero toma el valor de \cod{normalizacion.py}.
+
+\paragraph{Filtro \cod{otro} y elección.} En las frases \cod{otro} no se anotan entidades, pero las reglas las encuentran («¿Qué tiempo hace mañana?»). Vaciar la lista cuando A predice \cod{otro} sube B1 en \cod{mi\_train} de 0,987 a 0,993 (predicciones de A3 por validación cruzada). Se exporta \textbf{B1 + filtro} a \cod{tarea\_b.py}: es la mejor en normales y difíciles, tarda menos de 1\,ms, es determinista y no inventa trozos. Depende de que A no diga \cod{otro} por error.
 
 \subsection{Tarea C · Entrada referida}
-\pendiente{Fase 4: documento de cada entrada, C1 palabras clave, C2 BM25/TF-IDF, C3 embeddings estáticos, C4 embeddings de frase, C5 híbrido (RRF), C6 re-ranking con LLM.}
+Ningún enfoque se entrena. Los campos del documento, la limpieza de la consulta, los pesos y el \textit{prompt} se eligen con las 140 frases de \cod{mi\_train} con \cod{ref}. \textbf{Documento}: título solo, título con lugar, personas y asignatura, o además la fecha en texto; sin sinónimos escritos a mano, que no valdrían para otra agenda. \textbf{Consulta}: normalizada y, si conviene, sin las palabras de la acción («quita», «ya he», «cuándo era») ni las de tiempo, que en \cod{modificar} son el valor \textit{nuevo}.
+\begin{itemize}
+  \item \textbf{C1}: número de raíces (Snowball) en común. \textbf{C2}: BM25 sobre raíces, y coseno TF-IDF sobre raíces y n-gramas de caracteres (3--4). Los tres, con la consulta limpia.
+  \item \textbf{C3}: media de vectores de spaCy con el título. Limpiar la consulta es decisivo (0,714 a 0,871 en \cod{mi\_train}): al promediar, las palabras de la acción arrastran el vector.
+  \item \textbf{C4}: MiniLM (el de A6) con el título. Aquí limpiar perjudica (0,829 a 0,807).
+  \item \textbf{C5}: fusión de BM25 y MiniLM. En \cod{mi\_train}, la suma ponderada de puntuaciones (peso 0,5; 0,3 y 0,4 empatan) da 0,971 y RRF, 0,943. Si la frase solo da fecha u hora («borra lo que tengo el jueves a las 10»), manda la coincidencia temporal, con las reglas de B1 (arregla una frase de \cod{mi\_train}).
+  \item \textbf{C6}: el LLM elige entre los 5 primeros de C5 y el elegido pasa al primer puesto. Sin ejemplos, en \cod{mi\_train} arregla 4 y estropea 2 (0,971 a 0,986). Con 4 u 8 ejemplos cae a 0,767 en 60 frases (reordena 14), aunque esa comparación favorece a «sin ejemplos»: los ejemplos se llevan las frases en que falla el híbrido.
+\end{itemize}
+Se exporta \textbf{C5 lineal} a \cod{tarea\_c.py}: la mejor en acierto@1 y MRR, unos 10\,ms por frase en CPU, determinista y siempre con entradas reales de la agenda.
 
 % =====================================================================
 \section{Tabla comparativa y discusión}\label{sec:tabla}
@@ -201,7 +221,51 @@ Todos los enfoques están en \cod{tarea\_a.py}, y los entrenables son \textit{pi
 \paragraph{Tarea A.} Las reglas son el mejor enfoque clásico y el más robusto en frases difíciles, porque normalizan la mensajería antes de buscar los patrones. Pero en \cod{mi\_train}, donde se escribieron, sacan 0,991: una de cada diez frases nuevas ya se les escapa (paráfrasis como «Fuera lo del basket», «pásalo a\dots»). A3 casi empata sin escribir ninguna regla y es el mejor en frases normales; los n-gramas de caracteres son lo que lo separa de A2, que no generaliza a palabras no vistas. A5 demuestra que los vectores preentrenados sí aportan (0,843 frente a 0,607 de A4 con el mismo clasificador), a cambio de un modelo 60 veces mayor y más lento. Todos los clásicos pierden entre 4 y 15 puntos en las frases difíciles.
 El LLM con 32 ejemplos tiene la F1 más alta (0,913), pero falla 7 frases, tantas como las reglas, y A3 falla 8: no se pueden distinguir. \textit{Zero-shot} es el peor de la tabla (0,498): manda a \cod{consultar} 9 de 10 \cod{buscar} y 6 de 9 \cod{otro}, y a \cod{crear\_evento} 7 de 11 \cod{crear\_tarea}. En las frases difíciles, A7-MLP (0,873), A8 \textit{few-shot} (0,869), A6 (0,848) y A1 (0,845) quedan muy juntos para 31 frases. A6, A7-MLP y A8 \textit{zero-shot} puntúan más en difíciles que en normales; los demás, menos. «Fuera lo del basket del martes» (\cod{borrar} sin verbo de borrado) la fallan todos menos A5. El coste crece en órdenes de magnitud: menos de 0,1\,ms y 379\,KB (A3), unos 5\,ms y 449\,MB (A6), y 3,6\,s y 2,9\,GB (A8).
 
-\pendiente{Fase 5: tablas B y C, columnas manuales revisadas y comentario por tarea.}
+\begin{table}[h]
+  \centering\small\setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}lrrrrrrrrl@{}}
+    \toprule
+    Enfoque & F1 micro & Normales & Difíciles & Detec. & Norm. & Datos & ms/frase & Tamaño & ¿Int.? \\
+    \midrule
+    B1 reglas                   & 0,973 & \textbf{1,000} & 0,925 & 0,973 & 62/62 & 0 (reglas) & 0,11 & 15 KB & sí \\
+    B1 reglas + filtro \cod{otro} & \textbf{0,978} & \textbf{1,000} & \textbf{0,939} & 0,978 & 62/62 & 308 (A3) & 0,8 & 395 KB & sí \\
+    B2 spaCy + reglas           & 0,869 & 0,881 & 0,848 & 0,869 & 62/62 & preentr. & 1,8 & 52 MB & parcial \\
+    B2b spaCy PER + parent. & 0,957 & 0,991 & 0,899 & 0,957 & 62/62 & preentr. & 1,7 & 52 MB & parcial \\
+    B3 BETO + MLP               & 0,929 & 0,948 & 0,896 & 0,929 & 58/58 & pre. + 308 & 23 & 422 MB & no \\
+    B3 BETO + Random Forest     & 0,648 & 0,739 & 0,480 & 0,620 & 39/39 & pre. + 308 & 38 & 424 MB & no \\
+    B4 LLM JSON                 & 0,561 & 0,603 & 0,473 & 0,655 & 29/39 & 8 ejempl. & 4\,960 & 2,9 GB & no \\
+    B4 LLM JSON + norm          & 0,766 & 0,808 & 0,680 & 0,740 & 40/40 & 8 ejempl. & 4\,960 & 2,9 GB & no \\
+    \bottomrule
+  \end{tabular}
+  \caption{Tarea B en validación (77 frases, 90 entidades). F1 micro oficial (tipo y valor); Detec.: F1 micro solo con tipo y trozo; Norm.: valores correctos entre los trozos con valor bien detectados. El tiempo de B3 incluye codificar con BETO (CPU) y el de B4 es el real de generación, no el de la caché.}
+  \label{tab:B}
+\end{table}
+
+\begin{table}[h]
+  \centering\small
+  \setlength{\tabcolsep}{5pt}\begin{tabular}{@{}lrrrrrrrl@{}}
+    \toprule
+    Enfoque & Acierto@1 & @3 & MRR & Normales & Difíciles & ms/frase & Tamaño & ¿Interpr.? \\
+    \midrule
+    C1 palabras clave        & 0,806 & 0,833 & 0,834 & \textbf{1,000} & 0,562 & 3,4 & --- & sí \\
+    C2 BM25                  & 0,833 & 0,833 & 0,848 & \textbf{1,000} & 0,625 & 2,2 & --- & sí \\
+    C2 TF-IDF                & 0,861 & 0,889 & 0,891 & \textbf{1,000} & 0,688 & 6,7 & --- & sí \\
+    C3 embeddings estáticos  & 0,833 & 0,889 & 0,869 & 0,950 & 0,688 & 0,2 & 23 MB & no \\
+    C4 embeddings de frase   & 0,833 & 0,917 & 0,877 & 0,850 & 0,812 & 8,2 & 449 MB & no \\
+    C5 híbrido (RRF)         & 0,917 & \textbf{0,972} & 0,943 & 0,950 & \textbf{0,875} & 10 & 449 MB & parcial \\
+    C5 híbrido (lineal)      & \textbf{0,944} & \textbf{0,972} & \textbf{0,957} & \textbf{1,000} & \textbf{0,875} & 10 & 449 MB & parcial \\
+    C6 re-ranking con LLM    & 0,917 & 0,944 & 0,941 & \textbf{1,000} & 0,812 & 593 & 3,3 GB & no \\
+    \bottomrule
+  \end{tabular}
+  \caption{Tarea C en validación (36 frases con \cod{ref}, 16 difíciles; normales y difíciles: acierto@1). Ningún enfoque se entrena. C6: 0 respuestas inválidas. Los tiempos son orientativos.}
+  \label{tab:C}
+\end{table}
+
+\paragraph{Tarea B.} Las reglas ganan (tabla~\ref{tab:B}): las entidades de una agenda son casi un lenguaje cerrado. B1 encuentra y normaliza las 62 entidades con valor; falla 5 veces (3 FECHA y 1 LUGAR de más, 1 LUGAR sin detectar) y el filtro evita una. \textbf{En B1--B3 todo el error es de detección; en el LLM falla también el valor} (29 de 39): con \cod{normalizacion.py} pasa de 0,561 a 0,766 (HORA de 0,533 a 0,929). B4 devuelve siempre JSON válido en validación, pero con 26 trozos que no están en la frase; en las 30 frases de \cod{mi\_train} la mayoría (6 de 9) son prioridades inventadas («no tiene prioridad»). spaCy empeora las reglas: PERSONA baja de 1,000 a 0,718 y LUGAR de 0,857 a 0, como ya apuntaba la tabla~\ref{tab:spacy}. B3 con MLP llega a 0,929 sin una sola regla de detección. Con los mismos vectores, el RF no predice ninguna LUGAR ni PRIORIDAD. En validación solo hay 7 LUGAR y 5 PRIORIDAD, así que sus F1 por tipo son poco fiables.
+
+\paragraph{Tarea C.} En las frases normales los léxicos no fallan ninguna (tabla~\ref{tab:C}), pero en las difíciles caen a 0,56--0,69: 6 de las 36 consultas no comparten ninguna raíz con su entrada, y C1 y BM25 fallan las 6, mientras que C4 acierta 4. C4 es el mejor de los simples en difíciles (0,812) y el peor en normales (0,850); C5 junta lo mejor de ambos y solo falla 2 de 36. C6 no arregla ninguno de esos 2 y estropea otro, con 60 veces más latencia. Entre C5, RRF y C6 hay una frase de diferencia.
+
+\pendiente{Fase 5: columnas manuales revisadas.}
 
 % =====================================================================
 \section{Experimentos}\label{sec:experimentos}
@@ -268,8 +332,10 @@ La normalización es la mejor configuración para los dos modelos de conteo (tab
   \item \textbf{Validación pequeña}: con 77 frases (31 difíciles), una frase mal clasificada mueve la F1 macro más de un punto; diferencias como la de A1 y A3 (0,012) no son significativas.
   \item \textbf{LLM pequeño y lento en local}: con 1,5B parámetros, el LLM pasa de 0,498 sin ejemplos a 0,913 con 32, y tardó 3,6\,s por frase. Esa latencia puede estar inflada, porque se midió con otros modelos cargados. Los tiempos de A6--A8 dependen del hardware (Apple M2, 8\,GB).
   \item \textbf{Validación usada para comparar}: A3 se elige viendo los resultados de validación, así que su 0,896 puede ser optimista. Además, en una prueba inicial medimos A6 y A7 en validación antes de ajustarlos; los hiperparámetros salieron después de la validación cruzada.
+  \item \textbf{Reglas escritas con \cod{mi\_train}}: B1 (0,987 ahí, 0,973 en validación) y la lista de palabras de acción de C se escribieron viendo sus frases, del mismo estilo que las de validación; con el test oculto pueden bajar. PERSONA y LUGAR dependen de listas: un nombre raro en minúsculas o un lugar sin preposición se escapan.
+  \item \textbf{Muestras pequeñas en B y C}: 7 LUGAR, 5 PRIORIDAD y 36 consultas con \cod{ref}; los \textit{prompts} de B4 y C6 se eligieron con 30 y 60 frases.
 \end{itemize}
-\pendiente{Fases 4-6: añadir las limitaciones que aparezcan.}
+\pendiente{Fases 5-6: añadir las limitaciones que aparezcan.}
 
 % =====================================================================
 \section{Uso de IA generativa}\label{sec:ia}
@@ -284,6 +350,7 @@ La normalización es la mejor configuración para los dos modelos de conteo (tab
 Python 3.12 con las versiones fijadas en \cod{requirements.txt} (spaCy 3.8 con \cod{es\_core\_news\_md} 3.8.0, scikit-learn 1.9, NLTK 3.10). Semilla \cod{random\_state=0} en la partición. Orden de ejecución: \cod{1\_corpus} $\rightarrow$ \cod{2A}, \cod{2B}, \cod{2C} $\rightarrow$ \cod{3\_evaluacion} $\rightarrow$ \cod{4\_asistente}. Las figuras de esta memoria se generan en los notebooks y se guardan en \cod{resultados/}.
 Tarea A: validación cruzada con \cod{StratifiedKFold(5, shuffle=True, random\_state=0)}, \cod{random\_state=0} en las regresiones logísticas y Word2Vec con \cod{seed=0} y \cod{workers=1} (gensim 4.4), que da los mismos vectores en ejecuciones distintas. El enfoque elegido se guarda en \cod{modelos/tarea\_a.joblib} y lo carga \cod{tarea\_a.predecir\_intencion}.
 A6--A7: MiniLM congelado en CPU (sentence-transformers 6.3, torch 2.15), con \cod{random\_state=0} en RL, MLP y RF. A8: Qwen2.5-1.5B-Instruct (transformers 5.24) con decodificación voraz. Sus respuestas se guardan en \cod{cache\_llm/respuestas.json}; mientras se conserve esa caché, volver a ejecutar el notebook da las mismas respuestas sin volver a generarlas (el notebook carga el modelo igualmente para medir su tamaño). La caché no está en git: sin ella hay que regenerarlas. Hardware: Apple M2 con 8\,GB (MPS para el LLM). El notebook 2A tardó 44\,min la primera vez (15 de ellos generando con el LLM) y 16\,min con la caché.
-\pendiente{Fases 4-6: semillas del resto de modelos y tiempos.}
+Tareas B y C: BETO congelado en CPU; MLP y RF con \cod{random\_state=0} y los mismos 5 pliegues; ejemplos de B4 y C6 elegidos con semilla fija. Con la caché del LLM, 2B tarda unos 3\,min y 2C, 1--2\,min. Sin ella hay que generar 167 respuestas en 2B y 356 en 2C.
+\pendiente{Fases 5-6: tiempos.}
 
 \end{document}

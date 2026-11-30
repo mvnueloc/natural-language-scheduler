@@ -106,6 +106,7 @@ python -m ipykernel install --user --name pln-agenda --display-name "PLN agenda 
 |---|---|---|
 | [`Qwen/Qwen2.5-1.5B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) | LLM local (`llm.py`) | ≈ 3 GB |
 | [`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) | Embeddings de frase | ≈ 0,5 GB |
+| [`dccuchile/bert-base-spanish-wwm-cased`](https://huggingface.co/dccuchile/bert-base-spanish-wwm-cased) (BETO) | Vectores de subpalabra (B3) | ≈ 0,45 GB |
 
 No hace falta cuenta ni token. Se descargan solos la primera vez que se usan, pero conviene bajarlos antes.
 
@@ -121,6 +122,12 @@ MiniLM se descarga cargándolo desde el código, para bajar solo los archivos qu
 
 ```bash
 python -c "import tarea_a; tarea_a._sentence_transformer(); print('MiniLM listo')"
+```
+
+BETO, igual (solo hace falta para ejecutar `2B`):
+
+```bash
+python -c "import tarea_b; tarea_b._cargar_beto(); print('BETO listo')"
 ```
 
 ### Comprobar
@@ -155,7 +162,7 @@ En cada notebook, elegir el kernel **PLN agenda (.venv)** y ejecutar en este ord
 3. `3_evaluacion.ipynb`: tabla comparativa, experimentos E1–E4 y `generar_predicciones`
 4. `4_asistente.ipynb`: asistente y celda de demostración
 
-La primera ejecución de `2A` tarda unos 45 minutos en un Mac M2 de 8 GB. Las respuestas del LLM se guardan en `cache_llm/` (no está en git) y se reutilizan en las siguientes.
+La primera ejecución de `2A` tarda unos 45 minutos en un Mac M2 de 8 GB. La primera de `2B` y `2C` depende también del LLM; con sus respuestas ya guardadas, tardan unos 3 y 2 minutos. Las respuestas del LLM se guardan en `cache_llm/` (no está en git) y se reutilizan en las siguientes.
 
 Para evaluar unas predicciones desde la terminal:
 
@@ -181,6 +188,7 @@ python evaluar.py mi_validacion.jsonl pred_validacion.jsonl
 | `1_corpus.ipynb` … `4_asistente.ipynb` | Notebooks de trabajo (copias de las plantillas) |
 | `utilidades.py` | Funciones comunes (carga, guardado, anotación, preprocesado) |
 | `tarea_a.py`, `tarea_b.py`, `tarea_c.py` | Enfoques elegidos, exportados para el asistente y `generar_predicciones` |
+| `normalizacion.py` | Valores de fecha, hora, asignatura y prioridad (`python normalizacion.py` ejecuta sus pruebas) |
 | `llm.py` | Carga única del LLM local y caché de respuestas |
 | `datos/` | Frases propias y particiones |
 | `modelos/` | Modelos entrenados y embeddings cacheados |
