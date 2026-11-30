@@ -1,22 +1,27 @@
 """Tarea A · Intención. Enfoques del notebook 2A reutilizables desde los notebooks 3 y 4.
 
 - intencion_reglas(texto)                  → A1 (reglas ordenadas por prioridad)
-- crear_modelo(enfoque, **params)          → pipeline sin entrenar de A2, A3, A4 o A5
+- crear_modelo(enfoque, **params)          → pipeline sin entrenar de A2–A5, A6 (embeddings + RL), A7 (MLP) o A7_RF
+- codificar(textos)                        → embeddings de frase (A6/A7), el Transformer no se entrena
+- intencion_llm(texto, ejemplos)           → A8 (LLM zero-shot si ejemplos=None, few-shot si no)
 - entrenar_y_predecir(enfoque, X, y, Xv)   → lo usan E1 y E2 (notebook 3)
 - predecir_intencion(texto)                → enfoque elegido, cargado de modelos/ (lo usan el asistente y generar_predicciones)
 
-Las reglas de A1 y los hiperparámetros se han diseñado mirando solo mi_train.jsonl (nunca la validación).
+Las reglas de A1, los hiperparámetros, el prompt y los ejemplos few-shot de A8 se han diseñado mirando solo
+mi_train.jsonl (nunca la validación).
 """
 import os, re
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
-from utilidades import normalizar, sin_tildes, tokenizar
+from utilidades import INTENCIONES, normalizar, sin_tildes, tokenizar
 
 SEMILLA = 0
 RUTA_MODELO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modelos", "tarea_a.joblib")
@@ -27,6 +32,7 @@ PREPRO = {
     "normalizado": dict(quitar_tildes=True, abreviaturas=True, numeros=True),
     "sin_stopwords": dict(quitar_tildes=True, abreviaturas=True, numeros=True, quitar_stopwords=True),
     "abreviaturas": dict(abreviaturas=True, numeros=True),    # sin quitar tildes (para los vectores de spaCy, A5)
+    "mensajeria": dict(minusculas=False, abreviaturas=True),  # solo expande la mensajería (candidato para A6/A7)
     "stemming": dict(quitar_tildes=True, abreviaturas=True, numeros=True, quitar_stopwords=True, raiz="stem"),
 }
 
@@ -194,6 +200,47 @@ class MediaSpacy(BaseEstimator, TransformerMixin):
 
 
 # ---------------------------------------------------------------------------
+# A6 / A7 · Embeddings de frase (sentence-transformers). El Transformer NO se entrena: solo codifica.
+# ---------------------------------------------------------------------------
+MODELO_FRASES = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+_st = None
+_emb = {}            # caché en memoria texto → vector: cada frase se codifica una sola vez (CV, E1, E2…)
+
+
+def _sentence_transformer():
+    global _st
+    if _st is None:
+        from sentence_transformers import SentenceTransformer
+        _st = SentenceTransformer(MODELO_FRASES, device="cpu")   # en CPU: determinista y suficiente para frases cortas
+    return _st
+
+
+def codificar(textos):
+    """Embeddings de frase (384 dim.) de una lista de textos, con caché por texto."""
+    faltan = list(dict.fromkeys(t for t in textos if t not in _emb))
+    if faltan:
+        E = _sentence_transformer().encode(faltan, batch_size=64, convert_to_numpy=True, show_progress_bar=False)
+        _emb.update(zip(faltan, E.astype(np.float32)))
+    return np.stack([_emb[t] for t in textos]) if textos else np.zeros((0, 384), dtype=np.float32)
+
+
+def precargar_embeddings(textos, E):
+    """Mete en la caché vectores ya calculados (p. ej. modelos/E_train.npy) para no volver a codificar."""
+    _emb.update(zip(textos, np.asarray(E, dtype=np.float32)))
+
+
+class EmbeddingsFrase(BaseEstimator, TransformerMixin):
+    """Paso de pipeline que codifica con MODELO_FRASES. No guarda el Transformer dentro (el .joblib solo lleva el
+    clasificador); el modelo se carga de la caché de Hugging Face la primera vez que se usa."""
+
+    def fit(self, X, y=None):
+        return self
+
+    def transform(self, X):
+        return codificar(list(X))
+
+
+# ---------------------------------------------------------------------------
 # Pipelines de A2–A5 (hiperparámetros por defecto = los elegidos por validación cruzada en mi_train, notebook 2A)
 # ---------------------------------------------------------------------------
 
@@ -202,6 +249,9 @@ DEFECTO = {
     "A3": dict(prepro="normalizado", ngramas=(1, 2), chars=(2, 4), C=10.0),
     "A4": dict(prepro="normalizado", dim=100, epocas=50, C=1.0),
     "A5": dict(prepro="abreviaturas", solo_contenido=False, C=0.1),
+    "A6": dict(prepro="normalizado", C=1.0),
+    "A7": dict(prepro="normalizado", capas=(128,), alpha=1.0),          # MLP
+    "A7_RF": dict(prepro="normalizado", arboles=1000, max_features="sqrt", min_hoja=1),
 }
 
 
@@ -225,11 +275,23 @@ def crear_modelo(enfoque, **params):
         # spaCy espera texto natural: por defecto solo minúsculas, abreviaturas y números, sin quitar tildes
         return Pipeline([pre, ("spacy", MediaSpacy(p["solo_contenido"])), ("esc", StandardScaler()),
                          ("rl", LogisticRegression(C=p["C"], max_iter=5000, random_state=SEMILLA))])
-    raise NotImplementedError(f"{enfoque}: se implementa en la fase 3 (A6/A7)")
+    if enfoque == "A6":
+        # los embeddings de MiniLM ya salen en una escala parecida en todas las dimensiones: RL directamente
+        return Pipeline([pre, ("emb", EmbeddingsFrase()),
+                         ("rl", LogisticRegression(C=p["C"], max_iter=5000, random_state=SEMILLA))])
+    if enfoque == "A7":
+        return Pipeline([pre, ("emb", EmbeddingsFrase()), ("esc", StandardScaler()),
+                         ("mlp", MLPClassifier(hidden_layer_sizes=p["capas"], alpha=p["alpha"], max_iter=2000,
+                                               early_stopping=False, random_state=SEMILLA))])
+    if enfoque == "A7_RF":
+        return Pipeline([pre, ("emb", EmbeddingsFrase()),
+                         ("rf", RandomForestClassifier(n_estimators=p["arboles"], max_features=p["max_features"],
+                                                       min_samples_leaf=p["min_hoja"], random_state=SEMILLA, n_jobs=-1))])
+    raise ValueError(f"Enfoque desconocido: {enfoque}")
 
 
 def entrenar_y_predecir(enfoque, textos_train, etiquetas_train, textos_val, prepro=None):
-    """Entrena `enfoque` (A2–A5; A6/A7 en la fase 3) y predice las intenciones de textos_val.
+    """Entrena `enfoque` (A2–A7, «A7» = MLP, «A7_RF» = Random Forest) y predice las intenciones de textos_val.
 
     prepro: None (el del enfoque por defecto) o una clave de PREPRO (para la ablación E2)."""
     params = {} if prepro is None else {"prepro": prepro}
@@ -238,7 +300,73 @@ def entrenar_y_predecir(enfoque, textos_train, etiquetas_train, textos_val, prep
 
 
 # ---------------------------------------------------------------------------
-# Enfoque elegido (provisional en la fase 2: el mejor clásico; se revisa en la fase 3 con A6–A8)
+# A8 · LLM sin entrenar (Qwen2.5-1.5B-Instruct, llm.py): zero-shot y few-shot
+# ---------------------------------------------------------------------------
+DESCRIPCION_INTENCIONES = {
+    "crear_evento": "añadir a la agenda algo que pasa en un momento concreto (cita, reunión, cena, examen, clase, quedada), normalmente con hora",
+    "crear_tarea": "añadir algo pendiente de hacer (recordatorio, entrega, compra, llamada), con o sin fecha límite y sin hora fija",
+    "consultar": "preguntar qué hay en la agenda un día o en un periodo, o pedir un listado («¿qué tengo mañana?»)",
+    "buscar": "preguntar un dato (cuándo, dónde, a qué hora) de una entrada concreta que ya está en la agenda",
+    "completar": "decir que una tarea ya está hecha o pedir que se marque como hecha",
+    "modificar": "cambiar la fecha, la hora o el lugar de una entrada que ya existe",
+    "borrar": "eliminar o cancelar una entrada que ya existe",
+    "otro": "cualquier cosa ajena a la agenda (el tiempo, deportes, saludos, preguntas generales), aunque mencione fechas u horas",
+}
+
+SISTEMA_INTENCION = (
+    "Eres el clasificador de intención de un asistente de agenda personal en español. "
+    "Clasifica el mensaje del usuario en UNA de estas intenciones:\n"
+    + "\n".join(f"- {k}: {v}" for k, v in DESCRIPCION_INTENCIONES.items())
+    + "\nLos mensajes pueden tener faltas de ortografía, abreviaturas de mensajería (q, tngo, mñn, xq) o mayúsculas. "
+      "Una negación cambia la intención («no lo borres, muévelo» es modificar). "
+      "Responde SOLO con el nombre de la intención, sin explicaciones."
+)
+
+
+def ejemplos_few_shot(corpus, por_clase=2, semilla=SEMILLA):
+    """Ejemplos few-shot sacados de `corpus` (siempre mi_train): por_clase frases de cada intención, alternando normales
+    y difíciles, elegidas al azar con semilla fija y en orden intercalado (no todas las de una clase juntas).
+    En el notebook 2A se elige por_clase=4 (32 ejemplos) con frases de mi_train."""
+    import random
+    rnd = random.Random(semilla)
+    por = {c: [] for c in INTENCIONES}
+    for c in INTENCIONES:
+        normales = [x for x in corpus if x["intencion"] == c and not x.get("dificil")]
+        dificiles = [x for x in corpus if x["intencion"] == c and x.get("dificil")]
+        rnd.shuffle(normales); rnd.shuffle(dificiles)
+        cola = [y for par in zip(normales, dificiles) for y in par] + normales[len(dificiles):] + dificiles[len(normales):]
+        por[c] = cola[:por_clase]
+    return [(x["texto"], x["intencion"]) for i in range(por_clase) for c in INTENCIONES for x in por[c][i:i + 1]]
+
+
+def mensajes_intencion(texto, ejemplos=None):
+    """Prompt en formato de chat. Los ejemplos few-shot van como turnos usuario/asistente previos."""
+    m = [{"role": "system", "content": SISTEMA_INTENCION}]
+    for t, c in ejemplos or []:
+        m += [{"role": "user", "content": t}, {"role": "assistant", "content": c}]
+    return m + [{"role": "user", "content": texto}]
+
+
+_R_INTENCION = re.compile(r"\b(crear[ _]evento|crear[ _]tarea|consultar|buscar|completar|modificar|borrar|otro)\b")
+
+
+def parsear_intencion(respuesta):
+    """Primera intención válida que aparece en la respuesta («crear evento», «Intención: borrar.»…) o None si no hay."""
+    m = _R_INTENCION.search(sin_tildes(respuesta.lower()))
+    return m.group(1).replace(" ", "_") if m else None
+
+
+def intencion_llm(texto, ejemplos=None, por_defecto="otro"):
+    """A8: devuelve (intención, respuesta_válida, respuesta_cruda). Si la respuesta no se puede interpretar,
+    se usa `por_defecto` («otro»: ante la duda, el asistente no actúa) y se cuenta como inválida."""
+    from llm import generar
+    r = generar(mensajes_intencion(texto, ejemplos), max_tokens=10)
+    c = parsear_intencion(r)
+    return (c, True, r) if c else (por_defecto, False, r)
+
+
+# ---------------------------------------------------------------------------
+# Enfoque elegido (fase 3): A3 TF-IDF + RL, guardado por el notebook 2A en modelos/tarea_a.joblib
 # ---------------------------------------------------------------------------
 _modelo = None
 

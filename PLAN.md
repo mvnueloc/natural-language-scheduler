@@ -143,7 +143,7 @@ Cada enfoque es `predecir(textos) -> intenciones` y se registra con `registrar(n
 
 **Hecho cuando:** `resultados_A.json` contiene A1–A8 (A7 dos filas, A8 dos filas), y `tarea_a.py` funciona aislado.
 
-**Memoria:** §3.1 completa (A6–A8, prompt del LLM, respuestas inválidas), tabla A completa en §4, E1 (figura `curva_aprendizaje.png`) y E2 (tabla) definitivos en §5.
+**Memoria:** §3.1 completa (A6–A8, prompt del LLM, respuestas inválidas), tabla A completa en §4, E1 (figura `curva_aprendizaje.png`) y E2 (tabla) definitivos en §5. ✅
 
 ---
 
