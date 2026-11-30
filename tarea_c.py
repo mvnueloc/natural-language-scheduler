@@ -111,6 +111,8 @@ def ranking_claves(texto, agenda, **kw):
 # --- C2 · BM25 y TF-IDF -----------------------------------------------------------------------------------------
 def puntos_bm25(texto, agenda, campos="titulo+contexto", limpiar=True, k1=1.2, b=0.5):
     from rank_bm25 import BM25Plus      # BM25Plus: el IDF es siempre positivo (con 30 documentos BM25Okapi puede dar negativos)
+    if not agenda:
+        return np.zeros(0)
     q = raices(consulta(texto, limpiar))
     docs = [raices(documento(a, campos)) for a in agenda]
     s = np.array(BM25Plus(docs, k1=k1, b=b, delta=0.5).get_scores(q)) if q else np.zeros(len(agenda))
@@ -126,6 +128,8 @@ def puntos_tfidf(texto, agenda, campos="titulo+contexto", limpiar=True):
     """Coseno TF-IDF de raíces + n-gramas de caracteres (estos aguantan faltas de ortografía)."""
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.pipeline import FeatureUnion
+    if not agenda:
+        return np.zeros(0)
     docs = [" ".join(raices(documento(a, campos))) for a in agenda]
     v = FeatureUnion([("raices", TfidfVectorizer(lowercase=False, token_pattern=r"(?u)\b\w+\b")),
                       ("chars", TfidfVectorizer(lowercase=False, analyzer="char_wb", ngram_range=(3, 4)))])
@@ -156,6 +160,8 @@ _estaticos = {}
 
 
 def puntos_estatico(texto, agenda, campos="titulo", limpiar=True):
+    if not agenda:
+        return np.zeros(0)
     docs = [documento(a, campos) for a in agenda]
     for d in docs:
         if d not in _estaticos:
@@ -192,6 +198,8 @@ HIBRIDO = dict(modo="lineal", peso=0.5, k=10)
 def puntos_hibrido(texto, agenda, modo=None, peso=None, k=None, lexico=None, semantico=None, temporal=True):
     """modo «rrf» (fusión de posiciones) o «lineal» (suma ponderada de puntuaciones). peso: el de la parte semántica.
     Si la frase solo da la fecha o la hora («borra lo que tengo el jueves a las 10»), manda la coincidencia temporal."""
+    if not agenda:
+        return np.zeros(0)
     modo, peso, k = modo or HIBRIDO["modo"], HIBRIDO["peso"] if peso is None else peso, k or HIBRIDO["k"]
     lex = np.asarray((lexico or puntos_bm25)(texto, agenda), dtype=float)
     sem = np.asarray((semantico or puntos_frases)(texto, agenda), dtype=float)
@@ -231,13 +239,15 @@ def mensajes_reranking(texto, candidatas, ejemplos=None):
 
 def ranking_llm(texto, agenda, base=ranking_hibrido, n=5, ejemplos=None):
     """C6. Devuelve (ranking, válida, respuesta): el LLM elige entre los n primeros de `base`; el elegido pasa al primer
-    puesto y el resto conserva su orden. Si la respuesta no es un número de 1 a n, se queda el ranking de `base`."""
+    puesto y el resto conserva su orden. Si la respuesta no es el número de una candidata, se queda el ranking de `base`."""
     from llm import generar
     ids = base(texto, agenda)
+    if not ids:
+        return ids, False, ""
     por_id = {a["id"]: a for a in agenda}
     r = generar(mensajes_reranking(texto, [por_id[i] for i in ids[:n]], ejemplos), max_tokens=6)
     m = re.search(r"\d+", r)
-    if not m or not 1 <= int(m.group(0)) <= n:
+    if not m or not 1 <= int(m.group(0)) <= len(ids[:n]):
         return ids, False, r
     k = int(m.group(0)) - 1
     return [ids[k]] + ids[:k] + ids[k + 1:], True, r

@@ -96,7 +96,8 @@ R_FECHA = _r(r"\b(hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|doming
 
 
 def _preparar(texto):
-    t = normalizar(texto, quitar_tildes=True, abreviaturas=True)
+    # normalizar conserva la ñ; los patrones de A1 se escriben sin ella («anade», «manana»)
+    t = normalizar(texto, quitar_tildes=True, abreviaturas=True).replace("ñ", "n")
     t = re.sub(r"\s+([,.;:!?¿¡])", r"\1", t)              # «hola , que» → «hola, que» tras tokenizar
     t = re.sub(r"[¿¡!?\"]", " ", t)
     t = re.sub(r"\bpasado manana\b", "PASADOMANANA manana", t)   # que «pasado» no dispare modificar

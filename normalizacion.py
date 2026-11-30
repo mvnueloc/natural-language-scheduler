@@ -12,7 +12,7 @@ Las convenciones son las del enunciado; lo que no fija se ha decidido mirando so
 """
 import calendar, datetime as dt, re
 
-from utilidades import HOY, NUMEROS, sin_tildes
+from utilidades import HOY, NUMEROS, nfc, sin_tildes
 
 DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
@@ -42,7 +42,7 @@ def plano(t):
 
 
 def _limpio(t):
-    t = re.sub(r"[¿?¡!,;]", " ", plano(t))
+    t = re.sub(r"[¿?¡!,;]", " ", plano(nfc(t)))
     for abrev, forma in (("d", "de"), ("q|k|ke", "que"), ("x", "por"), ("sem", "semana")):     # mensajería
         t = re.sub(rf"\b(?:{abrev})\b", forma, t)
     return re.sub(r"\s+", " ", t).strip()
@@ -211,8 +211,8 @@ def norm_hora(trozo, frase=""):
     """Devuelve "HH:MM" o None. `frase` aporta el contexto cuando el trozo no dice si es mañana, tarde o noche."""
     t = _limpio(trozo)
     ctx = _limpio(frase)
-    if re.search(r"\bmediodia\b|\bmedio dia\b", t) and not re.search(r"\b(?:12|doce)\b", t):
-        return "14:00"
+    if re.search(r"\bmedio ?dia\b", t) and not re.search(rf"\b(?:\d{{1,2}}|{RE_NUM_LETRAS})\b", t):
+        return "14:00"                                           # con número («a la 1 del mediodía») manda el número
     if re.search(r"\bmedianoche\b|\bmedia noche\b", t):
         return "00:00"
     m = re.search(rf"(\d{{1,2}})[:.](\d{{2}})", t) or re.search(r"\b(\d{1,2})\s?h(?:oras?|s)?\s?(\d{2})?\b", t)
@@ -237,6 +237,7 @@ def norm_hora(trozo, frase=""):
                 h, mi = (h - 1, 60 - k) if n.group(1) == "menos" else (h, k)
     if h is None or not (0 <= h <= 24 and 0 <= mi <= 59):
         return None
+    reloj_24 = m.group(1).startswith("0")                        # «00:30», «07:30»: con cero delante ya es de 24 horas
     h_dicha = h + 1 if re.search(r"\bmenos\b", t) else h        # «1 menos cuarto» sigue siendo de tarde aunque h = 0
     if h == 24:
         h = 0
@@ -247,10 +248,10 @@ def norm_hora(trozo, frase=""):
             h = 0 if h == 12 else h + 12 if h >= 6 else h        # «12 de la noche» = 00:00; «2 de la noche» = 02:00
         elif re.search(rf"\bde la (?:{RE_MANANA}|madrugada)\b|\ba\.? ?m\b", t):
             h = 0 if h == 12 and "madrugada" in t else h
-        elif re.search(r"\bdel mediodia\b", t):
+        elif re.search(r"\bdel medio ?dia\b", t):
             h = h + 12 if h < 11 else h
         elif h_dicha <= 7:                                       # sin indicación: de 1 a 7, por la tarde
-            h = h if R_MANANERO.search(ctx) else h + 12
+            h = h if reloj_24 or R_MANANERO.search(ctx) else h + 12
         elif h_dicha <= 11 and (R_NOCHE.search(ctx) or R_TARDE.search(ctx)):   # de 8 a 12, mañana salvo contexto
             h += 12
     return f"{h:02d}:{mi:02d}"
@@ -325,6 +326,8 @@ PRUEBAS_HORA = [
     ("a las 12 de la noche", "", "00:00"), ("a las 12 de la mañana", "", "12:00"), ("a las 3 de la madrugada", "", "03:00"),
     ("a las 8", "mañana x la tarde a las 8 entreno", "20:00"), ("a las 7", "por la mañana a las 7 salgo", "07:00"),
     ("a las diez menos diez", "", "09:50"), ("de la biblioteca", "", None),
+    ("a las 00:30", "", "00:30"), ("07:30", "", "07:30"), ("a las 7:30", "", "19:30"), ("a la 1 del mediodía", "", "13:00"),
+    ("a las 3 del mediodía", "", "15:00"), ("a las 12 del mediodía", "", "12:00"),
 ]
 PRUEBAS_ASIG = {"BBDD": "Bases de Datos", "bases de datos": "Bases de Datos", "pln": "PLN", "algebra": "Álgebra",
                 "ESTADÍSTICA": "Estadística", "tfg": "TFG", "redes": "Redes", "redes sociales": None, "inglés": None}

@@ -11,11 +11,11 @@ Cada enfoque devuelve [{"tipo", "texto", "inicio", "fin", "valor"}] (valor solo 
 La normalización del valor está en normalizacion.py. Reglas, listas, hiperparámetros, prompt y ejemplos se han
 decidido mirando solo mi_train.jsonl (nunca la validación).
 """
-import json, os, re
+import datetime as dt, json, os, re
 import numpy as np
 
-from utilidades import HOY, TIPOS, cargar, sin_tildes
-from normalizacion import (ASIGNATURAS, R_ALTA, R_BAJA, RE_DIA_SEM, RE_MANANA, RE_MES, RE_NUM_LETRAS,
+from utilidades import HOY, TIPOS, cargar, nfc
+from normalizacion import (ALIAS_DIAS, ASIGNATURAS, DIAS, R_ALTA, R_BAJA, RE_DIA_SEM, RE_MANANA, RE_MES, RE_NUM_LETRAS,
                            norm_fecha, normalizar_entidad, plano)
 
 SEMILLA = 0
@@ -38,6 +38,18 @@ _QV = r"(?:que|q|k|ke) viene"                              # en mensajería: «q
 _SEM_VIENE = rf"(?:(?:de? )?la (?:semana|sem) (?:{_QV}|proxima|siguiente)|(?:de? )?la (?:proxima|siguiente) semana)"
 _VIENE = rf"(?:{_QV}|proximo|siguiente)"
 
+# «el lunes 2 reuniones», «de las dos reuniones»: el número es una cantidad si lo sigue un nombre en plural
+_CANTIDAD = r"(?! (?!(?:antes|despues|menos|los|las|mis|nos|es|tras|lunes|martes|miercoles|jueves|viernes)\b)\w+(?<!mo)s\b)"
+_N_DIA = rf"(?:\d{{1,2}}|{'|'.join(n for n in RE_NUM_LETRAS.split('|') if n not in ('un', 'una'))})"
+# «martes 17». No si es una hora («lunes 10:30», «jueves 17h», «viernes 9 de la noche») ni una cantidad
+R_DIA_NUMERO = re.compile(rf"\b(?:(?:el|del|este) )?(?:{RE_DIA_SEM}),? (?:dia )?{_N_DIA}(?: de (?:{RE_MES}))?\b"
+                          rf"(?![:.]\d| ?h\b| de la (?:tarde|noche|madrugada|{RE_MANANA})){_CANTIDAD}")
+# Lo que puede seguir a «jueves 13» aunque el 13 no caiga en jueves (manda el número)
+R_TRAS_DIA_NUMERO = re.compile(r"\s*(?:$|[.,;:?!)]|(?:a|al|en|con|por|para|de|desde|hasta|sobre|y|es)\b)")
+# Cambio de fecha: en «cambia la cena del viernes al sábado» hay dos fechas (vieja y nueva), no un intervalo
+R_CAMBIO = re.compile(r"(?<!que )\b(?:(?:cambi|muev|mov(?=er|id)|retras|adelant|aplaz|traslad)\w*|pas(?!ad[oa])[ae]\w*|ha[ns]? pasado)\b")
+R_DEL_AL = re.compile(r"del .+ al ")
+
 # FECHA: de más larga a más corta; se busca por orden y lo ya cubierto no se vuelve a usar.
 R_FECHAS = [re.compile(p) for p in [
     # intervalos
@@ -48,7 +60,7 @@ R_FECHAS = [re.compile(p) for p in [
     rf"\b(?:dentro de|de aqui a) {_N} (?:dias?|semanas?|mes(?:es)?)\b|\ben {_N} (?:dias|semanas|meses)\b",
     # día de la semana con semana o número
     rf"\b(?:(?:el|del|este|al|proximo|el proximo|del proximo) )?(?:{RE_DIA_SEM}) {_SEM_VIENE}",
-    rf"\b(?:(?:el|del|este) )?(?:{RE_DIA_SEM}),? (?:dia )?{_N}(?: de (?:{RE_MES}))?\b(?! de la (?:tarde|noche))",
+    R_DIA_NUMERO,
     rf"\b(?:(?:el|del|este) )?(?:{RE_DIA_SEM}) {_VIENE}\b",
     # día del mes
     rf"\b(?:(?:el|del) )?(?:dia )?(?:{_N}|primero) de? (?:{RE_MES})\b(?: (?:de|del) \d{{4}})?",
@@ -74,13 +86,19 @@ _FRANJA = rf"(?: (?:de?|por|x) la (?:tarde|noche|madrugada|{RE_MANANA})| del med
 _HORA_N = rf"(?:\d{{1,2}}[:.]\d{{2}}|\d{{1,2}} ?h(?:oras|s)?\b|(?:{RE_NUM_LETRAS})\b|\d{{1,2}}\b)"
 _MINUTOS = rf"(?: (?:y|menos) (?:media|cuarto|{_N}\b)| (?:treinta|quince|veinte|cuarenta(?: y cinco)?|cincuenta|diez|cinco)\b| \d{{2}}\b)"
 R_HORAS = [re.compile(p) for p in [
-    rf"\b(?:a|sobre|hacia|desde|hasta|para|de|entre|x) l[ao]s? {_HORA_N}{_MINUTOS}?{_FRANJA}?(?: ?h\b)?",
+    rf"\b(?:a|sobre|hacia|desde|hasta) las? {_HORA_N}{_MINUTOS}?{_FRANJA}?(?: ?h\b)?",
+    rf"\b(?:para|de|entre|x) las? {_HORA_N}{_MINUTOS}?{_FRANJA}?(?: ?h\b)?{_CANTIDAD}",
     rf"\ba ?l[as]s? {_HORA_N}{_MINUTOS}?{_FRANJA}?(?: ?h\b)?",
     rf"\blas {_HORA_N}{_MINUTOS}?{_FRANJA}?(?= *(?:$|[.,;:?!)]|y\b|en\b|con\b))",
     r"\b(?:a las? |al? )?(?:mediodia|medio dia|medianoche|media noche)\b",
     rf"\b\d{{1,2}}[:.]\d{{2}}(?: ?h\b)?{_FRANJA}?|\b\d{{1,2}} ?h\b",
     rf"\b\d{{1,2}} ?(?:[ap]\.? ?m\b\.?)|\b{_N}{_MINUTOS}? de la (?:tarde|noche|madrugada)\b",
 ]]
+
+# Decimales con punto que no son horas: «aula 1.15», «versión 3.12», «12.50 euros»
+R_ANTES_DECIMAL = re.compile(r"\b(?:aula|despacho|laboratorio|lab|seminario|sala|edificio|planta|puerta|campo|pista|version|python|tema"
+                             r"|capitulo|apartado|seccion|ejercicio|punto) $")
+R_TRAS_DECIMAL = re.compile(r" ?(?:€|%|(?:euros?|eur|km|kg|puntos?)\b)")
 
 # ASIGNATURA (el valor lo da norm_asignatura)
 R_ASIG = re.compile(r"\b(?:" + "|".join(p for _, p in ASIGNATURAS) + r")\b")
@@ -163,9 +181,19 @@ class _Huecos:
         return False
 
 
+def _es_dia_numero(t, m):
+    """«martes 17» es una fecha si ese día cae en martes; si no, solo si lo que sigue no es un nombre («sábado 3 amigos»)."""
+    valor, dia = norm_fecha(m.group(0)), re.search(RE_DIA_SEM, m.group(0)).group(0)
+    coincide = valor and dt.date.fromisoformat(valor).weekday() == DIAS.index(ALIAS_DIAS.get(dia, dia))
+    return bool(coincide or " de " in m.group(0) or R_TRAS_DIA_NUMERO.match(t, m.end()))
+
+
 def _fechas(h, t):
+    cambio = R_CAMBIO.search(t)
     for r in R_FECHAS:
         for m in r.finditer(t):
+            if cambio and R_DEL_AL.match(m.group(0)) or r is R_DIA_NUMERO and not _es_dia_numero(t, m):
+                continue
             if norm_fecha(m.group(0)):
                 h.poner("FECHA", *m.span())
     for m in R_MANANA.finditer(t):
@@ -177,6 +205,8 @@ def _fechas(h, t):
 def _horas(h, t):
     for r in R_HORAS:
         for m in r.finditer(t):
+            if re.match(r"\d+\.", m.group(0)) and (R_ANTES_DECIMAL.search(t[:m.start()]) or R_TRAS_DECIMAL.match(t, m.end())):
+                continue
             if normalizar_entidad("HORA", m.group(0), t):
                 h.poner("HORA", *m.span())
 
@@ -247,7 +277,9 @@ def _ordenar(ents):
 
 
 def extraer_reglas(texto):
-    """B1. El orden resuelve los solapes: prioridad y fecha antes que hora, asignatura antes que persona y lugar."""
+    """B1. El orden resuelve los solapes: prioridad y fecha antes que hora, asignatura antes que persona y lugar.
+    Las posiciones son las del texto en NFC (si ya lo estaba, las del original)."""
+    texto = nfc(texto)
     t, h = plano(texto), _Huecos(texto)
     for f in (_prioridad, _fechas, _horas, _asignaturas):
         f(h, t)
@@ -264,6 +296,7 @@ def extraer_spacy(texto, completar=False):
     """completar=False: PERSONA y LUGAR solo con spaCy. completar=True: además, parentescos por lista y LUGAR con
     las reglas de B1 (spaCy apenas detecta nuestros lugares, ver el notebook 1)."""
     from utilidades import _nlp
+    texto = nfc(texto)
     t, h = plano(texto), _Huecos(texto)
     for f in (_prioridad, _fechas, _horas, _asignaturas):
         f(h, t)
@@ -371,6 +404,7 @@ class ModeloBIO:
         return self
 
     def extraer(self, texto):
+        texto = nfc(texto)
         off, V = codificar_beto(texto)
         if not off:
             return []
@@ -382,7 +416,6 @@ class ModeloBIO:
 # ---------------------------------------------------------------------------
 def _calendario():
     dias = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-    import datetime as dt
     return "; ".join(f"{dias[(HOY + dt.timedelta(days=k)).weekday()]} {(HOY + dt.timedelta(days=k)).isoformat()}" for k in range(1, 14))
 
 
@@ -464,6 +497,7 @@ def extraer_llm(texto, ejemplos=None, renormalizar=False):
     """B4. Devuelve (entidades, info). Valida el JSON, descarta los tipos inválidos y las alucinaciones (trozos que no
     están en la frase) y los cuenta en info. renormalizar=True sustituye el valor del LLM por el de normalizacion.py."""
     from llm import generar
+    texto = nfc(texto)
     cruda = generar(mensajes_extraccion(texto, ejemplos), max_tokens=MAX_TOKENS_B4)
     objs, estado = parsear_json(cruda)
     info = {"estado": estado, "tipos_invalidos": 0, "alucinaciones": 0, "valores_invalidos": 0,

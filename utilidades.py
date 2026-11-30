@@ -103,9 +103,14 @@ CONSERVAR = {
 _cache = {}
 
 
+def nfc(t):
+    """Forma compuesta de Unicode: «ñ» y «á» como un solo carácter (macOS puede darlas como letra + tilde)."""
+    return unicodedata.normalize("NFC", t)
+
+
 def sin_tildes(t):
     """Quita tildes y diéresis pero conserva la ñ («mañana» no debe volverse «manana»)."""
-    t = t.replace("ñ", "\0").replace("Ñ", "\1")
+    t = nfc(t).replace("ñ", "\0").replace("Ñ", "\1")
     t = "".join(c for c in unicodedata.normalize("NFD", t) if unicodedata.category(c) != "Mn")
     return t.replace("\0", "ñ").replace("\1", "Ñ")
 
@@ -151,6 +156,7 @@ def normalizar(texto, minusculas=True, quitar_tildes=False, abreviaturas=False, 
     raiz            : None, "stem" (Snowball español) o "lema" (lematización de spaCy).
     Si solo se piden minúsculas/tildes se devuelve el texto tal cual; si no, los tokens unidos por espacios.
     """
+    texto = nfc(texto)
     t = texto.lower() if minusculas else texto
     if not (abreviaturas or numeros or quitar_stopwords or raiz):
         return sin_tildes(t) if quitar_tildes else t
