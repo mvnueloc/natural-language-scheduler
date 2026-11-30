@@ -212,7 +212,7 @@ Rellenar las columnas manuales (datos de entrenamiento: «0 / reglas», «~290 f
 
 **Hecho cuando:** tabla completa, 4 experimentos con figuras y comentarios, `generar_predicciones` verificada.
 
-**Memoria:** §4 con comentario por tarea, §5 completo (E3 desglosado por el campo `dificultad`, E4 con la mejora antes/después), §6 elección justificada por tarea, resumen de resultados en §1.
+**Memoria:** §4 con comentario por tarea, §5 completo (E3 desglosado por el campo `dificultad`, E4 con la mejora antes/después), §6 elección justificada por tarea, resumen de resultados en §1. ✅
 
 ---
 

@@ -1,7 +1,7 @@
 """Tarea A · Intención. Enfoques del notebook 2A reutilizables desde los notebooks 3 y 4.
 
 - intencion_reglas(texto)                  → A1 (reglas ordenadas por prioridad)
-- crear_modelo(enfoque, **params)          → pipeline sin entrenar de A2–A5, A6 (embeddings + RL), A7 (MLP) o A7_RF
+- crear_modelo(enfoque, **params)          → pipeline sin entrenar de A2–A5, A6 (embeddings + RL), A7 (MLP), A7_RF o A3+A6
 - codificar(textos)                        → embeddings de frase (A6/A7), el Transformer no se entrena
 - intencion_llm(texto, ejemplos)           → A8 (LLM zero-shot si ejemplos=None, few-shot si no)
 - entrenar_y_predecir(enfoque, X, y, Xv)   → lo usan E1 y E2 (notebook 3)
@@ -10,11 +10,11 @@
 Las reglas de A1, los hiperparámetros, el prompt y los ejemplos few-shot de A8 se han diseñado mirando solo
 mi_train.jsonl (nunca la validación).
 """
-import os, re
+import os, re, warnings
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.neural_network import MLPClassifier
@@ -86,7 +86,7 @@ R_TAREA = _r(r"\btengo que\b|\bhay que\b|\bpendiente|\btarea\b|\brecuerdame\b|\b
              r"|\bpara el (dia )?\d|\bpara el (lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b"
              r"|^(comprar|llamar|devolver|preparar|hacer|entregar|enviar|mandar|estudiar|imprimir|pagar|renovar"
              r"|escribir|leer|repasar|subir)\b")
-R_HORA = _r(r"\ba las? \d|\ba las (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b|\bmediodia\b"
+R_HORA = _r(r"\ba las? \d|\ba las? (una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b|\bmediodia\b"
             r"|\ba la hora de\b|\d:\d\d")
 R_EVENTO = _r(r"\b(reunion|cita|cena|ceno|comida|quedada|quedo|examen|tutoria|clase|seminario|concierto|partido"
               r"|fiesta|cine|evento|charla|entrevista|videollamada|entreno|entrenamiento|dentista|medico|fisio"
@@ -253,12 +253,13 @@ DEFECTO = {
     "A6": dict(prepro="normalizado", C=1.0),
     "A7": dict(prepro="normalizado", capas=(128,), alpha=1.0),          # MLP
     "A7_RF": dict(prepro="normalizado", arboles=1000, max_features="sqrt", min_hoja=1),
+    "A3+A6": dict(peso=0.4),
 }
 
 
 def crear_modelo(enfoque, **params):
     p = {**DEFECTO[enfoque], **params}
-    pre = ("prepro", Preprocesar(p["prepro"]))
+    pre = ("prepro", Preprocesar(p.get("prepro")))
     if enfoque == "A2":
         return Pipeline([pre, ("bow", CountVectorizer(lowercase=False, ngram_range=p["ngramas"], token_pattern=r"(?u)\b\w+\b")),
                          ("nb", MultinomialNB(alpha=p["alpha"]))])
@@ -288,6 +289,10 @@ def crear_modelo(enfoque, **params):
         return Pipeline([pre, ("emb", EmbeddingsFrase()),
                          ("rf", RandomForestClassifier(n_estimators=p["arboles"], max_features=p["max_features"],
                                                        min_samples_leaf=p["min_hoja"], random_state=SEMILLA, n_jobs=-1))])
+    if enfoque == "A3+A6":
+        # enfoque elegido (mejora de E4, notebook 3): media ponderada de las probabilidades; `peso` es el de A6
+        return VotingClassifier([("A3", crear_modelo("A3")), ("A6", crear_modelo("A6"))], voting="soft",
+                                weights=[1 - p["peso"], p["peso"]])
     raise ValueError(f"Enfoque desconocido: {enfoque}")
 
 
@@ -367,7 +372,7 @@ def intencion_llm(texto, ejemplos=None, por_defecto="otro"):
 
 
 # ---------------------------------------------------------------------------
-# Enfoque elegido (fase 3): A3 TF-IDF + RL, guardado por el notebook 2A en modelos/tarea_a.joblib
+# Enfoque elegido (fase 5): híbrido A3+A6, guardado por el notebook 2A en modelos/tarea_a.joblib
 # ---------------------------------------------------------------------------
 _modelo = None
 
@@ -377,4 +382,9 @@ def predecir_intencion(texto):
     if _modelo is None:
         import joblib
         _modelo = joblib.load(RUTA_MODELO)
-    return str(_modelo.predict([texto])[0])
+    try:
+        return str(_modelo.predict([texto])[0])
+    except Exception as e:                  # MiniLM no disponible: se sigue con A3, que está dentro del híbrido
+        warnings.warn(f"sin MiniLM ({type(e).__name__}: {e}); la intención se predice solo con A3")
+        a3 = _modelo.named_estimators_["A3"]          # VotingClassifier entrena con las clases codificadas como enteros
+        return str(_modelo.classes_[a3.predict([texto])[0]])

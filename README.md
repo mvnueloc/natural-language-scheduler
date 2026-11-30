@@ -162,7 +162,7 @@ En cada notebook, elegir el kernel **PLN agenda (.venv)** y ejecutar en este ord
 3. `3_evaluacion.ipynb`: tabla comparativa, experimentos E1–E4 y `generar_predicciones`
 4. `4_asistente.ipynb`: asistente y celda de demostración
 
-La primera ejecución de `2A` tarda unos 45 minutos en un Mac M2 de 8 GB. La primera de `2B` y `2C` depende también del LLM; con sus respuestas ya guardadas, tardan unos 3 y 2 minutos. Las respuestas del LLM se guardan en `cache_llm/` (no está en git) y se reutilizan en las siguientes.
+La primera ejecución de `2A` tarda unos 45 minutos en un Mac M2 de 8 GB. La primera de `2B` y `2C` depende también del LLM; con sus respuestas ya guardadas, tardan unos 3 y 2 minutos. `3` tarda menos de un minuto. Las respuestas del LLM se guardan en `cache_llm/` (no está en git) y se reutilizan en las siguientes.
 
 Para evaluar unas predicciones desde la terminal:
 
@@ -190,7 +190,7 @@ python evaluar.py mi_validacion.jsonl pred_validacion.jsonl
 | `tarea_a.py`, `tarea_b.py`, `tarea_c.py` | Enfoques elegidos, exportados para el asistente y `generar_predicciones` |
 | `normalizacion.py` | Valores de fecha, hora, asignatura y prioridad (`python normalizacion.py` ejecuta sus pruebas) |
 | `llm.py` | Carga única del LLM local y caché de respuestas |
-| `datos/` | Frases propias y particiones |
+| `datos/` | Frases propias y errores anotados de E4 (`errores_e4.csv`) |
 | `modelos/` | Modelos entrenados y embeddings cacheados |
 | `resultados/` | `resultados_*.json` y figuras para la memoria |
 | `memoria/` | Fuente de la memoria |

@@ -1,0 +1,125 @@
+familia,enfoque,id,causa,comentario
+reglas,A1 reglas,g047,ambigüedad,«resumen» dispara la regla de consultar («resúmeme») y se comprueba antes que «tengo que»
+reglas,A1 reglas,g062,ambigüedad,«cuando puedas» dispara la regla «cuándo» de buscar (sin tildes son iguales)
+reglas,A1 reglas,g194,vocabulario no visto,«fuera» no está entre los verbos de borrar
+reglas,A1 reglas,tr107,negación o doble acción,"«quítala de pendientes» dispara borrar, que va antes que completar («pagada»)"
+reglas,A1 reglas,g165,vocabulario no visto,el clítico «pásalo a» no casa con la regla de «pasar»
+reglas,A1 reglas,g140,negación o doble acción,la excepción «ya no» desactiva completar y gana «tengo que»
+reglas,B1 reglas,g217,fuera de dominio,"«el sábado» es una fecha, pero la frase es otro y no lleva entidades"
+reglas,B1 reglas,g043,ambigüedad,«pedir hora en la peluqería»: con la falta no coincide con la excepción «peluqueria» y pasa por LUGAR
+reglas,B1 reglas,g167,trozo mal detectado,«al salón de grados»: ni está en la lista de lugares ni lleva «en»
+reglas,B1 reglas,g225,fuera de dominio,"«el finde» es una fecha, pero la frase es otro"
+clásicos,A3 TF-IDF + RL,g047,ambigüedad,"«dos días» solo se vio en consultar, otro y una tarea: pesa hacia consultar y anula «tengo que»"
+clásicos,A3 TF-IDF + RL,g062,ambigüedad,"«cuando» (22 veces en buscar, 1 en crear_tarea) pesa 1,1 hacia buscar; «cuando puedas», 0,3 en contra"
+clásicos,A3 TF-IDF + RL,g194,vocabulario no visto,«fuera» no aparece en mi_train; «basket» solo en modificar y buscar
+clásicos,A3 TF-IDF + RL,g233,ambigüedad,"«nada» y «no quiero» se vieron en consultar («No quiero apuntar nada, solo dime…»)"
+clásicos,A3 TF-IDF + RL,tr040,ambigüedad,"«cuando» pesa hacia buscar, como en g062"
+clásicos,A3 TF-IDF + RL,g225,vocabulario no visto,«llover» no aparece en mi_train; «finde» pesa hacia consultar
+clásicos,A3 TF-IDF + RL,g165,vocabulario no visto,"«pásalo» no aparece; deciden palabras comunes («los», «mañana»)"
+clásicos,A3 TF-IDF + RL,g140,negación o doble acción,"«tengo que» (0,57 hacia tarea) puede con «ya»: la forma «lo mandé» no se había visto"
+clásicos,C2 TF-IDF,g092,vocabulario no visto,«dientes» no comparte raíz con «Dentista»
+clásicos,C2 TF-IDF,g113,vocabulario no visto,«colada» no comparte raíz con «Poner la lavadora»
+clásicos,C2 TF-IDF,g194,vocabulario no visto,«basket» no comparte raíz con «baloncesto»
+clásicos,C2 TF-IDF,g165,vocabulario no visto,"«dientes», como en g092"
+clásicos,C2 TF-IDF,g140,vocabulario no visto,«currículum» no coincide con «CV»
+embeddings,A5 vectores preentrenados + clasificador,g047,ambigüedad,la vecina más cercana es «¿Qué tengo dentro de dos días?» (consultar)
+embeddings,A5 vectores preentrenados + clasificador,tr074,ambigüedad,"las vecinas son preguntas («¿Cuándo es lo del basket?», «¿Qué hora es?»)"
+embeddings,A5 vectores preentrenados + clasificador,g043,sin causa clara,la vecina más cercana es una tarea y aun así gana crear_evento
+embeddings,A5 vectores preentrenados + clasificador,g213,vocabulario no visto,"«luego» no aparece en mi_train; ninguna frase se le parece (0,33 la más cercana)"
+embeddings,A5 vectores preentrenados + clasificador,g233,ambigüedad,"la vecina es «No quiero apuntar nada, solo dime…» (consultar, 0,85)"
+embeddings,A5 vectores preentrenados + clasificador,g225,vocabulario no visto,«llover» no aparece en mi_train; entre las vecinas hay varias de consultar con «finde»
+embeddings,A5 vectores preentrenados + clasificador,tr107,negación o doble acción,"dos acciones («pagada», «quítala»): la media las mezcla con «pendientes»"
+embeddings,A5 vectores preentrenados + clasificador,g031,negación o doble acción,"«que no se me olvide» la acerca a «No me acuerdo, ¿cuándo tenía…?»"
+embeddings,A5 vectores preentrenados + clasificador,g165,vocabulario no visto,«pásalo» no aparece en mi_train; la vecina es «Quita lo de los dientes»
+embeddings,A5 vectores preentrenados + clasificador,tr121,ambigüedad,las vecinas son tareas de prácticas y exámenes; la media pierde el «ahora es»
+embeddings,A5 vectores preentrenados + clasificador,g140,negación o doble acción,"«ya no tengo que … lo mandé»: las vecinas son de consultar, buscar y completar"
+embeddings,A5 vectores preentrenados + clasificador,tr070,vocabulario no visto,ni «muéstrame» ni «exámenes» aparecen en mi_train
+embeddings,C3 embeddings estáticos,g092,vocabulario no visto,"«dientes» no comparte raíz con «Dentista» y hay cuatro títulos más parecidos (0,27 frente a 0,22)"
+embeddings,C3 embeddings estáticos,g203,ambigüedad,"gana la otra entrada de lectura, «Devolver los libros a la biblioteca» (0,41 frente a 0,37)"
+embeddings,C3 embeddings estáticos,g167,vocabulario no visto,"«conferencia» y «charla», «inteligencia artificial» e «IA»: los vectores no las acercan lo suficiente"
+embeddings,C3 embeddings estáticos,g193,vocabulario no visto,"«cortarme el pelo» no se acerca a «Peluquería» (tercera, 0,34)"
+embeddings,C3 embeddings estáticos,tr121,ambigüedad,«me han dado más plazo» arrastra hacia «Pagar el segundo plazo de la matrícula»
+embeddings,C3 embeddings estáticos,g140,vocabulario no visto,«currículum» no se acerca a «CV»
+Transformers,A6 embeddings de frase + RL,tr017,ambigüedad,"evento sin verbo: la vecina es «El laboratorio de Redes ahora es en…» (modificar, 0,80)"
+Transformers,A6 embeddings de frase + RL,g113,vocabulario no visto,"«puedo», «dejar» y «colada» no aparecen en mi_train; las vecinas no tienen relación"
+Transformers,A6 embeddings de frase + RL,g080,sin causa clara,las tres vecinas más cercanas son de consultar y aun así gana completar
+Transformers,A6 embeddings de frase + RL,tr111,ambigüedad,todas las vecinas son cenas y comidas (crear_evento); «al final» es la única marca del cambio
+Transformers,A6 embeddings de frase + RL,tr074,ambigüedad,la vecina es «… es urgente» (crear_tarea)
+Transformers,A6 embeddings de frase + RL,tr149,vocabulario no visto,«recomiendas» y «película» no aparecen en mi_train
+Transformers,A6 embeddings de frase + RL,tr079,ambigüedad,"las vecinas son «la cena con Marta…» de modificar y borrar y comidas: mismo tema, otra intención"
+Transformers,A6 embeddings de frase + RL,g194,vocabulario no visto,«fuera» no aparece en mi_train; las vecinas comparten «basket»
+Transformers,A6 embeddings de frase + RL,g233,ambigüedad,"la vecina es «No quiero apuntar nada, solo dime…»; luego, frases de borrar y completar"
+Transformers,A6 embeddings de frase + RL,tr023,ambigüedad,evento sin verbo: entre las vecinas hay varias de la misma tutoría en modificar
+Transformers,A6 embeddings de frase + RL,g098,ambigüedad,como tr079: las vecinas son «la cena con Marta y Pablo» de modificar y borrar
+Transformers,A6 embeddings de frase + RL,tr116,ambigüedad,"las vecinas son videollamadas, casi todas crear_evento; «adelanta» se vio una vez"
+Transformers,A6 embeddings de frase + RL,g140,negación o doble acción,las vecinas son negaciones de otro tema («No me apetece ir a clase»)
+Transformers,A6 embeddings de frase + RL,tr070,vocabulario no visto,ni «muéstrame» ni «exámenes» aparecen en mi_train; la vecina es «Ya he estudiado para el examen…»
+Transformers,B3 BETO + MLP,g217,fuera de dominio,«el sábado» en una frase otro
+Transformers,B3 BETO + MLP,g008,trozo mal detectado,parte «sede de Indra» en LUGAR «sede» y PERSONA «Indra»
+Transformers,B3 BETO + MLP,g062,trozo mal detectado,"solo marca «puedas», no «cuando puedas», y el valor no se puede normalizar"
+Transformers,B3 BETO + MLP,tr040,trozo mal detectado,igual que g062
+Transformers,B3 BETO + MLP,tr065,trozo mal detectado,"solo marca «pasado», no «pasado mañana»"
+Transformers,B3 BETO + MLP,g225,fuera de dominio,«el finde» en una frase otro
+Transformers,B3 BETO + MLP,g069,trozo mal detectado,no reconoce «pasado mñn» (abreviatura)
+Transformers,C4 embeddings de frase,g113,vocabulario no visto,«colada» no se acerca a «Poner la lavadora» (posición 8)
+Transformers,C4 embeddings de frase,tr087,vocabulario no visto,"MiniLM no conoce la sigla: «charla sobre IA» se parece 0,30 a su título; con «inteligencia artificial» en la frase, 0,71"
+Transformers,C4 embeddings de frase,tr121,ambigüedad,"«más plazo» gana por «segundo plazo de la matrícula» (0,41 frente a 0,37)"
+Transformers,C4 embeddings de frase,g140,vocabulario no visto,«currículum» no coincide con «CV»
+Transformers,C4 embeddings de frase,g139,ambigüedad,«Examen parcial» y «Estudiar para el parcial» de Estadística: se referían a la tarea
+Transformers,C4 embeddings de frase,g108,sin causa clara,"«tutoría» se parece más a «Laboratorio de Redes» (0,52) que a «Tutoría con Javier» (0,29)"
+LLM,A8 LLM few-shot,tr017,ambigüedad,evento sin verbo: lo toma por un cambio
+LLM,A8 LLM few-shot,g092,vocabulario no visto,«miraban los dientes» no le parece de la agenda y responde otro
+LLM,A8 LLM few-shot,g018,sin causa clara,"«ojo, que mañana tengo…»: responde modificar"
+LLM,A8 LLM few-shot,g194,vocabulario no visto,«fuera» como orden de borrar: no aparece en los ejemplos
+LLM,A8 LLM few-shot,tr040,ambigüedad,tarea sin fecha: la toma por evento
+LLM,A8 LLM few-shot,tr045,ambigüedad,«reservar pista … el sábado»: la fecha la acerca a un evento
+LLM,A8 LLM few-shot,g069,sin causa clara,«q tngo pasado mñn»: responde completar
+LLM,B4 LLM JSON,g151,trozo mal detectado,"no reconoce el valor: su FECHA incluye «el», que no está en la frase, y se descarta; además PERSONA «médico de cabecera»"
+LLM,B4 LLM JSON,tr012,trozo mal detectado,LUGAR «como en casa de mi madre» y no detecta «el domingo»
+LLM,B4 LLM JSON,tr111,valor mal resuelto,10:00 en vez de 22:00: no usa el contexto «cena»
+LLM,B4 LLM JSON,g047,alucinación,«dentro de dos días» lo etiqueta como PRIORIDAD baja
+LLM,B4 LLM JSON,g203,alucinación,inventa la asignatura «Jurafsky»
+LLM,B4 LLM JSON,tr087,alucinación,inventa la asignatura «IA»
+LLM,B4 LLM JSON,tr079,omisión,lista vacía: no detecta a Marta
+LLM,B4 LLM JSON,g174,valor mal resuelto,miércoles = 2026-02-18 en vez de 11; además asignatura «Baloncesto» y hora «HH:mm»
+LLM,B4 LLM JSON,g062,omisión,lista vacía: no detecta a papá ni la prioridad
+LLM,B4 LLM JSON,g132,alucinación,inventa asignatura y fecha («el capítulo 3»)
+LLM,B4 LLM JSON,g042,valor mal resuelto,viernes = 2026-02-18 en vez de 13; además «redes» sin el valor de la lista
+LLM,B4 LLM JSON,tr097,omisión,lista vacía: no detecta a la abuela
+LLM,B4 LLM JSON,g096,omisión,lista vacía: no detecta a Lucía
+LLM,B4 LLM JSON,tr049,valor mal resuelto,«lo antes posible» = prioridad baja en vez de alta
+LLM,B4 LLM JSON,g150,valor mal resuelto,viernes = 2026-02-15 en vez de 13; además inventa una asignatura
+LLM,B4 LLM JSON,tr073,alucinación,"hora «de 8 a 12» para «por la mañana», que no es HORA"
+LLM,B4 LLM JSON,tr034,alucinación,inventa la asignatura «Jurafsky»
+LLM,B4 LLM JSON,g018,valor mal resuelto,16:00 en vez de 15:45 («menos cuarto»); tampoco detecta «mañana»
+LLM,B4 LLM JSON,g194,omisión,lista vacía: no detecta «del martes»
+LLM,B4 LLM JSON,tr023,valor mal resuelto,03:00 en vez de 15:00
+LLM,B4 LLM JSON,g098,omisión,lista vacía: no detecta a Marta ni a Pablo
+LLM,B4 LLM JSON,tr026,alucinación,"asignatura «Inglés», fuera de la lista cerrada"
+LLM,B4 LLM JSON,tr054,alucinación,«esta semana» lo etiqueta como PRIORIDAD alta
+LLM,B4 LLM JSON,g167,alucinación,inventa la asignatura «Inteligencia Artificial»
+LLM,B4 LLM JSON,tr030,trozo mal detectado,LUGAR «casa de la abuela» en vez de PERSONA; la hora se descarta porque copia «y medio»
+LLM,B4 LLM JSON,g085,omisión,lista vacía: no detecta la semana ni a Andrea
+LLM,B4 LLM JSON,tr040,omisión,lista vacía: no detecta «cuando puedas»
+LLM,B4 LLM JSON,g034,omisión,no detecta «mañana»
+LLM,B4 LLM JSON,tr065,trozo mal detectado,«pasado mañana» lo corta en «mañana»
+LLM,B4 LLM JSON,g057,omisión,no detecta «el sábado»
+LLM,B4 LLM JSON,g003,valor mal resuelto,no da valor a la fecha ni a la hora («a las 1:00» no está en la frase)
+LLM,B4 LLM JSON,g031,omisión,no detecta «El miércoles»
+LLM,B4 LLM JSON,tr127,omisión,lista vacía: no detecta a Carlos
+LLM,B4 LLM JSON,g165,alucinación,asignatura «dientes» y «pasado mañana» como PRIORIDAD
+LLM,B4 LLM JSON,g173,valor mal resuelto,10:00 en vez de 22:00: no usa el contexto «cena»
+LLM,B4 LLM JSON,tr116,valor mal resuelto,19:00 en vez de 20:00
+LLM,B4 LLM JSON,tr014,ambigüedad,toma «médico» por PERSONA
+LLM,B4 LLM JSON,g123,alucinación,inventa una prioridad («ya llamé»)
+LLM,B4 LLM JSON,g122,omisión,lista vacía: no detecta a Lucía
+LLM,B4 LLM JSON,tr045,alucinación,"asignatura «Pádel», fuera de la lista cerrada"
+LLM,B4 LLM JSON,g139,omisión,lista vacía: no detecta Estadística
+LLM,B4 LLM JSON,g069,omisión,lista vacía: no detecta «pasado mñn»
+LLM,B4 LLM JSON,tr025,valor mal resuelto,martes de la semana que viene = 2026-02-18 en vez de 17
+LLM,B4 LLM JSON,tr022,omisión,no detecta «Mañana»
+LLM,B4 LLM JSON,g108,omisión,lista vacía: no detecta a Javier
+LLM,B4 LLM JSON,g140,omisión,lista vacía: no detecta «ayer»
+LLM,C6 re-ranking con LLM,g113,vocabulario no visto,«colada» no está entre los 5 candidatos: no puede acertar
+LLM,C6 re-ranking con LLM,g140,vocabulario no visto,elige «Devolver los libros» en vez de «Enviar el CV»
+LLM,C6 re-ranking con LLM,g139,ambigüedad,"elige «Examen parcial» en vez de «Estudiar para el parcial», que C5 acertaba"

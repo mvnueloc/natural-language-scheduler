@@ -44,3 +44,6 @@ memoria/*.toc
 memoria/*.synctex.gz
 memoria/*.fls
 memoria/*.fdb_latexmk
+
+# Predicciones de comprobación (las regenera el notebook 3)
+pred_validacion.jsonl

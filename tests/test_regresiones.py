@@ -156,6 +156,11 @@ class ReglasDeIntencion(unittest.TestCase):
             with self.subTest(texto):
                 self.assertEqual(tarea_a.intencion_reglas(texto), intencion)
 
+    def test_hora_con_letras(self):
+        for texto in ["Comida con Marta a la una", "Comida con Marta a las dos", "Comida con Marta a la 1"]:
+            with self.subTest(texto):
+                self.assertTrue(tarea_a.R_HORA.search(tarea_a._preparar(texto)))
+
     def test_preparar_protege_pasado_manana(self):
         self.assertIn("PASADOMANANA", tarea_a._preparar("Cita pasado mañana"))
         self.assertTrue(tarea_a.R_CREAR.search(tarea_a._preparar("Añade pan")))
@@ -224,6 +229,15 @@ class GenerarPredicciones(unittest.TestCase):
         self.assertEqual([x["intencion"] for x in p], ["crear_evento", "borrar", "otro"])
         self.assertEqual(p[1]["ref_ranking"][0], "ag21")
 
+    def test_respaldo_de_la_intencion(self):
+        tarea_a.predecir_intencion("hola")                                  # carga el híbrido
+        a3 = tarea_a._modelo.named_estimators_["A3"]
+        textos = [x["texto"] for x in cargar("mi_train.jsonl")[:40]]
+        esperado = [str(tarea_a._modelo.classes_[i]) for i in a3.predict(textos)]
+        self.romper(tarea_a, "codificar", OSError("sin conexión"))
+        with self.assertWarns(UserWarning):
+            self.assertEqual([tarea_a.predecir_intencion(t) for t in textos], esperado)
+
     def test_fallo_de_la_intencion(self):
         self.romper(tarea_a, "predecir_intencion")
         with self.assertWarns(UserWarning):
@@ -235,6 +249,7 @@ class GenerarPredicciones(unittest.TestCase):
         self.romper(tarea_a, "codificar", OSError("sin conexión"))
         with self.assertWarns(UserWarning):
             p = self.ejecutar()
+        self.assertEqual([x["intencion"] for x in p], ["crear_evento", "borrar", "otro"])    # A sigue con A3
         self.assertEqual(p[1]["ref_ranking"], tarea_c.ranking_bm25(self.FRASES[1]["texto"], cargar("agenda.jsonl")))
 
 
